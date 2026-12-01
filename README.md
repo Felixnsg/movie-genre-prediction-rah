@@ -3,6 +3,8 @@
 Predict a movie's genre from its title and a short synopsis. Ten genres:
 action, adventure, crime, family, fantasy, horror, mystery, romance, sci-fi, thriller.
 
+Progress log, including what failed: [`LOG.md`](LOG.md)
+
 ## Code (in `core/`)
 
 | File | What it does |
