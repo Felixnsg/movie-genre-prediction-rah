@@ -82,11 +82,16 @@ def main():
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--max-len", type=int, default=128)
     ap.add_argument("--limit", type=int, default=0, help="use only N training rows (quick test)")
+    ap.add_argument("--amp", action="store_true",
+                    help="mixed precision on the GPU: about twice as fast, used for the large model")
     args = ap.parse_args()
 
     set_seed(args.seed)
     device = pick_device()
     reserve_gpu_memory(device)
+    # with --amp the forward pass runs in 16-bit numbers where that is safe
+    autocast = torch.autocast(device_type=device.type, dtype=torch.bfloat16,
+                              enabled=args.amp and device.type == "cuda")
     train, val, test = load_task(args.task)
     if args.limit:
         train = train.sample(args.limit, random_state=args.seed).reset_index(drop=True)
@@ -118,7 +123,9 @@ def main():
         model.eval()
         out = []
         for batch in make_loader(df["text"].tolist()):
-            logits = model(**{k: v.to(device) for k, v in batch.items()}).logits.float()
+            with autocast:
+                logits = model(**{k: v.to(device) for k, v in batch.items()}).logits
+            logits = logits.float()
             out.append((logits.softmax(-1) if single else logits.sigmoid()).cpu())
         return torch.cat(out).numpy()
 
@@ -136,7 +143,8 @@ def main():
         model.train()
         running, seen = 0.0, 0
         for step, batch in enumerate(train_loader, 1):
-            out = model(**{k: v.to(device) for k, v in batch.items()})
+            with autocast:
+                out = model(**{k: v.to(device) for k, v in batch.items()})
             out.loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
