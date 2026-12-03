@@ -144,8 +144,66 @@ Failed attempts and problems in this round:
 - The baseline is not perfectly repeatable at high C: validation accuracy at C = 3 came
   out as 38.0% in one run and 38.1% in another. The chosen C = 1 gave 39.0% every time.
 
-Still open:
+Still open after this round (see the next entry for what was closed):
 - BERT-base, T5-base and the large-data run are single runs (no ± yet).
 - The full labels only cover our 10 genres. IMDb also lists drama, comedy and others.
 - The 5% of movies we could not match are left out of the full-label score.
 - Empty synopses ("The plot is unknown at this time.") are still in the data.
+
+## 2026-12-02 and 12-03: final round
+
+Goal: close the gaps named in the second report, then see how far the full labels
+can be pushed with a bigger reader. 17 more runs on two rented RTX 5090s, about 1 hour 20 minutes. Scores for every
+run are in `results/final_results.csv`.
+
+Final results. Top guess = the model's most likely genre is one of the movie's genres
+on the full IMDb labels (chance 19.1%). ± is the spread over three seeds.
+
+| Model | Parameters | Accuracy, original labels | Top guess, trained on original | on full labels | on full labels + large dataset |
+|---|---|---|---|---|---|
+| TF-IDF + logistic regression | 1.3 M | 39.6% | 64.2% | 65.7% | 67.5% |
+| T5-small | 60.5 M | 40.2% ± 0.3 | 64.3% ± 0.2 | not run | not run |
+| T5-base | 222.9 M | 42.5% ± 0.1 | 67.9% ± 0.1 | not run | not run |
+| DistilBERT | 67.0 M | 42.8% ± 0.2 | 68.1% ± 0.2 | 71.1% ± 0.4 | 72.2% ± 0.1 |
+| BERT-base | 109.5 M | 43.8% ± 0.2 | 69.5% ± 0.2 | 71.9% ± 0.1 | 73.0% |
+| RoBERTa-base | 124.7 M | 43.5% | 69.6% | 71.5% | 73.2% |
+| RoBERTa-large | 355.4 M | 44.4% (2 of 3 epochs) | 70.5% (2 of 3 epochs) | 73.5% | 74.8% |
+
+What we learned:
+- The pattern holds for every encoder: full labels add 1.9 to 3.0 points, the large
+  dataset 1 to 2 more.
+- A bigger reader helps a little. RoBERTa-large has five times DistilBERT's parameters
+  and is 2.6 points better in the same setting. It is our best model: 74.8%.
+- T5-base, now with three seeds, is confirmed below DistilBERT and BERT-base on the
+  original labels (42.5% against 42.8% and 43.8%) despite being the largest of the three.
+- Wrong guess corrected: in the last entry we wrote that the large-dataset run "was
+  still improving at its last epoch". With 5 epochs instead of 3, all three seeds peaked
+  at epoch 3 and then got worse, and the test score is the same, 72.2%.
+- Averaging models does not help: our four best models averaged give 75.2%, against
+  74.8% for the best one alone. All seven large-dataset models averaged give 74.5%.
+  The models are wrong on the same movies, which points at the data, not the model.
+- Empty synopses are rare. "The plot is unknown at this time", "The plot is under
+  wraps" and synopses under five words are about 1% of movies (73 of 4,635 test
+  movies by our rule, which also counted some truncated but usable ones). We had
+  planned a run with them removed and dropped it, since it could not move the score.
+
+Problems in this round:
+- The first server we rented was in China. The Python package site ran at about 10 KB
+  per second from there and Hugging Face was unreachable, so the install timed out.
+  Worse, the job queue started anyway and every run failed at once with "No module
+  named numpy". Fix: the startup script now checks that every package imports before
+  it starts the queue. We tried mirror sites, then replaced the server with one in the
+  US. About 25 minutes and 50 cents lost, no results affected.
+- The last run (RoBERTa-large on the original labels) was in its third epoch when the
+  server was shut down. Two epochs were already saved, so that number is from epoch 2
+  and is marked as such.
+- T5 was not retrained on the full labels. It writes its answer as one word, so the
+  multi-label setup needs a different design (write a list, or ask one question per
+  genre), and it was already the weakest model on the common task. Still open.
+
+Still open:
+- RoBERTa and the large-dataset BERT run are single runs (no ± yet).
+- T5 on the full labels.
+- The full labels only cover our 10 genres, and at most three genres per title.
+  IMDb also lists drama, comedy and others.
+- The 5% of movies we could not match are left out of the full-label score.
